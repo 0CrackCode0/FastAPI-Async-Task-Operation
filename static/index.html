@@ -1,0 +1,1090 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Task Queue</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link
+    href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600;700&family=Inter:wght@400;500;600&display=swap"
+    rel="stylesheet">
+  <style>
+    :root {
+      --bg: #12151a;
+      --panel: #1a1f26;
+      --panel-raised: #212730;
+      --border: #2b323c;
+      --text: #e7e5df;
+      --text-dim: #8b93a1;
+      --amber: #d9a34c;
+      --amber-dim: #8a6b35;
+      --green: #6fcf8f;
+      --red: #e0707a;
+      --mono: 'IBM Plex Mono', monospace;
+      --sans: 'Inter', sans-serif;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--sans);
+      min-height: 100vh;
+      display: flex;
+      justify-content: center;
+      padding: 48px 20px;
+      background-image:
+        linear-gradient(var(--border) 1px, transparent 1px),
+        linear-gradient(90deg, var(--border) 1px, transparent 1px);
+      background-size: 40px 40px;
+      background-position: center;
+    }
+
+    body::before {
+      content: "";
+      position: fixed;
+      inset: 0;
+      background: radial-gradient(ellipse at 50% 0%, rgba(18, 21, 26, 0.2), var(--bg) 70%);
+      pointer-events: none;
+    }
+
+    .wrap {
+      width: 100%;
+      max-width: 560px;
+      position: relative;
+      z-index: 1;
+    }
+
+    .eyebrow {
+      font-family: var(--mono);
+      font-size: 12px;
+      letter-spacing: 0.12em;
+      color: var(--amber);
+      text-transform: uppercase;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 8px;
+    }
+
+    .eyebrow .dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--text-dim);
+    }
+
+    .eyebrow .dot.live {
+      background: var(--green);
+      box-shadow: 0 0 8px var(--green);
+    }
+
+    h1 {
+      font-family: var(--mono);
+      font-weight: 600;
+      font-size: 28px;
+      margin: 0 0 32px 0;
+      letter-spacing: -0.01em;
+    }
+
+    h1 span {
+      color: var(--text-dim);
+      font-weight: 400;
+    }
+
+    .panel {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 28px;
+      margin-bottom: 20px;
+    }
+
+    .tab-row {
+      display: flex;
+      gap: 4px;
+      margin-bottom: 24px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .tab {
+      font-family: var(--mono);
+      font-size: 13px;
+      padding: 10px 4px;
+      margin-right: 20px;
+      color: var(--text-dim);
+      cursor: pointer;
+      border-bottom: 2px solid transparent;
+      user-select: none;
+    }
+
+    .tab.active {
+      color: var(--text);
+      border-bottom-color: var(--amber);
+    }
+
+    label {
+      display: block;
+      font-size: 12px;
+      color: var(--text-dim);
+      margin-bottom: 6px;
+      font-weight: 500;
+    }
+
+    input[type="text"],
+    input[type="password"] {
+      width: 100%;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 11px 12px;
+      color: var(--text);
+      font-family: var(--sans);
+      font-size: 14px;
+      margin-bottom: 16px;
+      outline: none;
+      transition: border-color 0.15s;
+    }
+
+    input:focus {
+      border-color: var(--amber-dim);
+    }
+
+    button {
+      font-family: var(--sans);
+      font-weight: 600;
+      font-size: 14px;
+      padding: 11px 20px;
+      border-radius: 6px;
+      border: none;
+      cursor: pointer;
+      transition: opacity 0.15s, transform 0.1s;
+    }
+
+    button:active {
+      transform: scale(0.98);
+    }
+
+    button:focus-visible {
+      outline: 2px solid var(--amber);
+      outline-offset: 2px;
+    }
+
+    .btn-primary {
+      background: var(--amber);
+      color: #1a1408;
+      width: 100%;
+    }
+
+    .btn-primary:hover {
+      opacity: 0.9;
+    }
+
+    .btn-primary:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+
+    .btn-ghost {
+      background: transparent;
+      color: var(--text-dim);
+      border: 1px solid var(--border);
+      padding: 6px 12px;
+      font-size: 12px;
+    }
+
+    .btn-ghost:hover {
+      color: var(--text);
+      border-color: var(--text-dim);
+    }
+
+    .error-msg {
+      font-family: var(--mono);
+      font-size: 12px;
+      color: var(--red);
+      background: rgba(224, 112, 122, 0.08);
+      border: 1px solid rgba(224, 112, 122, 0.25);
+      border-radius: 6px;
+      padding: 10px 12px;
+      margin-bottom: 16px;
+      display: none;
+    }
+
+    .error-msg.show {
+      display: block;
+    }
+
+    /* --- App view --- */
+    .app-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 20px;
+    }
+
+    .user-chip {
+      font-family: var(--mono);
+      font-size: 13px;
+      color: var(--text-dim);
+    }
+
+    .user-chip b {
+      color: var(--amber);
+      font-weight: 600;
+    }
+
+    .queue-input-row {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 4px;
+    }
+
+    .queue-input-row input {
+      margin-bottom: 0;
+      font-family: var(--mono);
+      font-size: 13px;
+    }
+
+    .queue-input-row input::placeholder {
+      color: var(--text-dim);
+    }
+
+    .queue-input-row button {
+      background: var(--amber-dim);
+      color: var(--text);
+      white-space: nowrap;
+      padding: 0 18px;
+    }
+
+    .queue-input-row button:hover {
+      background: var(--amber);
+      color: #1a1408;
+    }
+
+    .hint {
+      font-family: var(--mono);
+      font-size: 11px;
+      color: var(--text-dim);
+      margin: 8px 0 20px 0;
+    }
+
+    .task-list {
+      list-style: none;
+      padding: 0;
+      margin: 0;
+    }
+
+    .task-item {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 14px 4px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .task-item:last-child {
+      border-bottom: none;
+    }
+
+    .task-id {
+      font-family: var(--mono);
+      font-size: 11px;
+      color: var(--text-dim);
+      background: var(--panel-raised);
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      padding: 2px 6px;
+      min-width: 34px;
+      text-align: center;
+    }
+
+    .task-title {
+      flex: 1;
+      font-size: 14px;
+    }
+
+    .task-title.done {
+      color: var(--text-dim);
+      text-decoration: line-through;
+    }
+
+    .status-pill {
+      font-family: var(--mono);
+      font-size: 10px;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      padding: 3px 8px;
+      border-radius: 20px;
+      white-space: nowrap;
+    }
+
+    .status-pending {
+      color: var(--amber);
+      background: rgba(217, 163, 76, 0.12);
+    }
+
+    .status-done {
+      color: var(--green);
+      background: rgba(111, 207, 143, 0.12);
+    }
+
+    .task-actions {
+      display: flex;
+      gap: 6px;
+    }
+
+    .icon-btn {
+      background: none;
+      border: none;
+      color: var(--text-dim);
+      font-size: 15px;
+      padding: 4px 6px;
+      cursor: pointer;
+      border-radius: 4px;
+    }
+
+    .icon-btn:hover {
+      color: var(--text);
+      background: var(--panel-raised);
+    }
+
+    .empty-state {
+      text-align: center;
+      padding: 40px 20px;
+      color: var(--text-dim);
+      font-family: var(--mono);
+      font-size: 13px;
+    }
+
+    .demo-panel {
+      border-style: dashed;
+    }
+
+    .demo-panel h3 {
+      font-family: var(--mono);
+      font-size: 13px;
+      color: var(--text-dim);
+      margin: 0 0 4px 0;
+      font-weight: 500;
+    }
+
+    .demo-panel p {
+      font-size: 12px;
+      color: var(--text-dim);
+      margin: 0 0 16px 0;
+      line-height: 1.5;
+    }
+
+    .demo-result {
+      font-family: var(--mono);
+      font-size: 12px;
+      color: var(--green);
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 12px;
+      margin-top: 12px;
+      display: none;
+      white-space: pre-wrap;
+    }
+
+    .demo-result.show {
+      display: block;
+    }
+
+    .spinner {
+      display: inline-block;
+      width: 12px;
+      height: 12px;
+      border: 2px solid rgba(255, 255, 255, 0.2);
+      border-top-color: var(--text);
+      border-radius: 50%;
+      animation: spin 0.6s linear infinite;
+    }
+
+    @keyframes spin {
+      to {
+        transform: rotate(360deg);
+      }
+    }
+
+    .hidden {
+      display: none !important;
+    }
+
+    /* --- Filter tabs --- */
+    .filter-row {
+      display: flex;
+      gap: 6px;
+      margin-bottom: 16px;
+    }
+
+    .filter-tab {
+      font-family: var(--mono);
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      padding: 5px 10px;
+      border-radius: 20px;
+      border: 1px solid var(--border);
+      color: var(--text-dim);
+      background: transparent;
+      cursor: pointer;
+      user-select: none;
+    }
+
+    .filter-tab:hover {
+      color: var(--text);
+    }
+
+    .filter-tab.active {
+      color: var(--amber);
+      border-color: var(--amber-dim);
+      background: rgba(217, 163, 76, 0.08);
+    }
+
+    .queue-summary {
+      font-family: var(--mono);
+      font-size: 11px;
+      color: var(--text-dim);
+      margin-bottom: 20px;
+    }
+
+    /* --- Task item animations --- */
+    .task-item {
+      animation: taskIn 0.2s ease;
+    }
+
+    @keyframes taskIn {
+      from {
+        opacity: 0;
+        transform: translateY(-4px);
+      }
+
+      to {
+        opacity: 1;
+        transform: translateY(0);
+      }
+    }
+
+    .task-item.removing {
+      animation: taskOut 0.18s ease forwards;
+    }
+
+    @keyframes taskOut {
+      to {
+        opacity: 0;
+        transform: translateX(8px);
+        height: 0;
+        padding-top: 0;
+        padding-bottom: 0;
+        margin: 0;
+      }
+    }
+
+    /* --- Skeleton loading --- */
+    .skeleton-row {
+      height: 44px;
+      border-radius: 6px;
+      background: linear-gradient(90deg, var(--panel-raised) 25%, var(--border) 50%, var(--panel-raised) 75%);
+      background-size: 200% 100%;
+      animation: shimmer 1.4s infinite;
+      margin-bottom: 10px;
+    }
+
+    @keyframes shimmer {
+      0% {
+        background-position: 200% 0;
+      }
+
+      100% {
+        background-position: -200% 0;
+      }
+    }
+
+    /* --- Toasts --- */
+    .toast-stack {
+      position: fixed;
+      bottom: 24px;
+      left: 50%;
+      transform: translateX(-50%);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      z-index: 100;
+      align-items: center;
+    }
+
+    .toast {
+      font-family: var(--mono);
+      font-size: 12px;
+      padding: 10px 16px;
+      border-radius: 8px;
+      background: var(--panel-raised);
+      border: 1px solid var(--border);
+      color: var(--text);
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+      animation: toastIn 0.2s ease;
+      max-width: 90vw;
+    }
+
+    .toast.success {
+      border-color: rgba(111, 207, 143, 0.4);
+      color: var(--green);
+    }
+
+    .toast.error {
+      border-color: rgba(224, 112, 122, 0.4);
+      color: var(--red);
+    }
+
+    .toast.fade-out {
+      animation: toastOut 0.2s ease forwards;
+    }
+
+    @keyframes toastIn {
+      from {
+        opacity: 0;
+        transform: translateY(8px);
+      }
+
+      to {
+        opacity: 1;
+        transform: translateY(0);
+      }
+    }
+
+    @keyframes toastOut {
+      to {
+        opacity: 0;
+        transform: translateY(8px);
+      }
+    }
+
+    /* --- Checkbox-style complete control --- */
+    .task-check {
+      width: 16px;
+      height: 16px;
+      border-radius: 4px;
+      border: 1.5px solid var(--text-dim);
+      background: transparent;
+      cursor: pointer;
+      flex-shrink: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 10px;
+      color: transparent;
+      padding: 0;
+    }
+
+    .task-check:hover {
+      border-color: var(--green);
+    }
+
+    .task-check.checked {
+      background: var(--green);
+      border-color: var(--green);
+      color: #0d1a12;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .spinner {
+        animation: none;
+      }
+
+      button,
+      input {
+        transition: none;
+      }
+
+      .task-item,
+      .task-item.removing,
+      .toast,
+      .skeleton-row {
+        animation: none;
+      }
+    }
+
+    @media (max-width: 480px) {
+      .app-header {
+        flex-wrap: wrap;
+        gap: 10px;
+      }
+
+      .task-actions {
+        gap: 2px;
+      }
+    }
+
+    /* --- Inline edit mode --- */
+    .task-item.editing .task-title {
+      display: none;
+    }
+
+    .task-edit-input {
+      flex: 1;
+      background: var(--bg);
+      border: 1px solid var(--amber-dim);
+      border-radius: 4px;
+      padding: 5px 8px;
+      color: var(--text);
+      font-family: var(--sans);
+      font-size: 14px;
+      margin: 0;
+      outline: none;
+    }
+  </style>
+</head>
+
+<body>
+  <div class="wrap">
+
+    <div class="eyebrow"><span class="dot" id="statusDot"></span><span id="statusText">checking backend…</span></div>
+    <h1>Task Queue <span>// async demo</span></h1>
+
+    <!-- AUTH VIEW -->
+    <div id="authView">
+      <div class="panel">
+        <div class="tab-row">
+          <div class="tab active" id="tabLogin" onclick="switchTab('login')">Log in</div>
+          <div class="tab" id="tabRegister" onclick="switchTab('register')">Register</div>
+        </div>
+
+        <div class="error-msg" id="authError"></div>
+
+        <div id="loginForm">
+          <label for="loginUser">Username</label>
+          <input type="text" id="loginUser" placeholder="abdul" autocomplete="username">
+          <label for="loginPass">Password</label>
+          <input type="password" id="loginPass" placeholder="••••••••" autocomplete="current-password">
+          <button class="btn-primary" onclick="login()" id="loginBtn">Log in</button>
+        </div><br>
+        <div>
+          <p>
+            Designed and Developed by
+            <a href="https://linkedin.com/in/0abdulahad0" target="_blank" rel="noreferrer">
+              Abdul Ahad
+            </a>
+          </p>
+        </div>
+
+        <div id="registerForm" class="hidden">
+          <label for="regUser">Username</label>
+          <input type="text" id="regUser" placeholder="choose a username" autocomplete="username">
+          <label for="regPass">Password</label>
+          <input type="password" id="regPass" placeholder="choose a password" autocomplete="new-password">
+          <button class="btn-primary" onclick="register()" id="registerBtn">Create account</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- APP VIEW -->
+    <div id="appView" class="hidden">
+      <div class="app-header">
+        <div class="user-chip">signed in as <b id="currentUser"></b></div>
+        <button class="btn-ghost" onclick="logout()">Log out</button>
+      </div>
+
+      <div class="panel">
+        <div class="queue-input-row">
+          <input type="text" id="newTaskTitle" placeholder="enqueue a new task…"
+            onkeydown="if(event.key==='Enter') addTask()">
+          <button onclick="addTask()" id="addTaskBtn">Add</button>
+        </div>
+        <div class="hint">press enter or click add — each task is created via POST /tasks</div>
+
+        <div class="filter-row">
+          <div class="filter-tab active" id="filterAll" onclick="setFilter('all')">All</div>
+          <div class="filter-tab" id="filterPending" onclick="setFilter('pending')">Pending</div>
+          <div class="filter-tab" id="filterDone" onclick="setFilter('done')">Done</div>
+        </div>
+        <div class="queue-summary" id="queueSummary"></div>
+
+        <div id="taskSkeleton">
+          <div class="skeleton-row"></div>
+          <div class="skeleton-row"></div>
+        </div>
+        <ul class="task-list hidden" id="taskList"></ul>
+        <div class="empty-state hidden" id="emptyState">no tasks in the queue yet</div>
+      </div>
+
+      <div class="panel demo-panel">
+        <h3>⚡ concurrency demo</h3>
+        <p>calls <code>/demo/concurrent</code> — three 2-second operations run at once via
+          <code>asyncio.gather()</code>, so this resolves in ~2s instead of 6s.
+        </p>
+        <button class="btn-ghost" onclick="runDemo()" id="demoBtn"
+          style="width:100%; text-align:center; padding: 10px;">Run concurrent demo</button>
+        <div class="demo-result" id="demoResult"></div>
+      </div>
+    </div>
+
+  </div>
+
+  <div class="toast-stack" id="toastStack"></div>
+
+  <script>
+    let token = sessionStorage.getItem('task_queue_token') || null;
+    let currentUsername = sessionStorage.getItem('task_queue_user') || null;
+    let currentFilter = 'all';
+    let allTasks = [];
+
+    const API = '';
+
+    // ---------- Toasts ----------
+    function toast(message, type = 'default', duration = 2800) {
+      const stack = document.getElementById('toastStack');
+      const el = document.createElement('div');
+      el.className = 'toast' + (type !== 'default' ? ' ' + type : '');
+      el.textContent = message;
+      stack.appendChild(el);
+      setTimeout(() => {
+        el.classList.add('fade-out');
+        setTimeout(() => el.remove(), 200);
+      }, duration);
+    }
+
+    // ---------- Health check ----------
+    async function checkHealth() {
+      try {
+        const res = await fetch(API + '/openapi.json');
+        if (res.ok) {
+          document.getElementById('statusDot').classList.add('live');
+          document.getElementById('statusText').textContent = 'backend connected';
+        } else throw new Error();
+      } catch {
+        document.getElementById('statusText').textContent = 'backend unreachable — is uvicorn running?';
+      }
+    }
+    checkHealth();
+
+    // ---------- Restore session on page load ----------
+    (function restoreSession() {
+      if (token && currentUsername) {
+        document.getElementById('currentUser').textContent = currentUsername;
+        document.getElementById('authView').classList.add('hidden');
+        document.getElementById('appView').classList.remove('hidden');
+        loadTasks();
+      }
+    })();
+
+    function switchTab(tab) {
+      document.getElementById('tabLogin').classList.toggle('active', tab === 'login');
+      document.getElementById('tabRegister').classList.toggle('active', tab === 'register');
+      document.getElementById('loginForm').classList.toggle('hidden', tab !== 'login');
+      document.getElementById('registerForm').classList.toggle('hidden', tab !== 'register');
+      hideError();
+    }
+
+    function showError(msg) {
+      const el = document.getElementById('authError');
+      el.textContent = msg;
+      el.classList.add('show');
+    }
+    function hideError() {
+      document.getElementById('authError').classList.remove('show');
+    }
+
+    async function register() {
+      hideError();
+      const username = document.getElementById('regUser').value.trim();
+      const password = document.getElementById('regPass').value;
+      if (!username || !password) return showError('username and password are both required');
+
+      const btn = document.getElementById('registerBtn');
+      btn.disabled = true; btn.textContent = 'Creating…';
+      try {
+        const res = await fetch(API + '/register', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ username, password })
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || 'registration failed');
+        toast('account created — logging you in…', 'success');
+        // auto-login after register
+        document.getElementById('loginUser').value = username;
+        document.getElementById('loginPass').value = password;
+        switchTab('login');
+        await login();
+      } catch (e) {
+        showError(e.message);
+      } finally {
+        btn.disabled = false; btn.textContent = 'Create account';
+      }
+    }
+
+    async function login() {
+      hideError();
+      const username = document.getElementById('loginUser').value.trim();
+      const password = document.getElementById('loginPass').value;
+      if (!username || !password) return showError('username and password are both required');
+
+      const btn = document.getElementById('loginBtn');
+      btn.disabled = true; btn.textContent = 'Logging in…';
+      try {
+        const body = new URLSearchParams();
+        body.append('username', username);
+        body.append('password', password);
+        const res = await fetch(API + '/token', { method: 'POST', body });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || 'login failed');
+
+        token = data.access_token;
+        currentUsername = username;
+        sessionStorage.setItem('task_queue_token', token);
+        sessionStorage.setItem('task_queue_user', username);
+        document.getElementById('currentUser').textContent = username;
+        document.getElementById('authView').classList.add('hidden');
+        document.getElementById('appView').classList.remove('hidden');
+        toast(`welcome back, ${username}`, 'success');
+        await loadTasks();
+      } catch (e) {
+        showError(e.message);
+      } finally {
+        btn.disabled = false; btn.textContent = 'Log in';
+      }
+    }
+
+    function logout() {
+      token = null;
+      currentUsername = null;
+      sessionStorage.removeItem('task_queue_token');
+      sessionStorage.removeItem('task_queue_user');
+      document.getElementById('appView').classList.add('hidden');
+      document.getElementById('authView').classList.remove('hidden');
+      document.getElementById('loginPass').value = '';
+      document.getElementById('demoResult').classList.remove('show');
+      toast('logged out');
+    }
+
+    function authHeaders() {
+      return { 'Authorization': 'Bearer ' + token };
+    }
+
+    async function loadTasks(showSkeleton = true) {
+      const skeleton = document.getElementById('taskSkeleton');
+      const list = document.getElementById('taskList');
+      if (showSkeleton) {
+        skeleton.classList.remove('hidden');
+        list.classList.add('hidden');
+      }
+      try {
+        const res = await fetch(API + '/tasks', { headers: authHeaders() });
+        if (!res.ok) { if (res.status === 401) { logout(); toast('session expired — please log in again', 'error'); } return; }
+        allTasks = await res.json();
+        renderTasks();
+      } catch {
+        toast('could not reach the backend', 'error');
+      } finally {
+        skeleton.classList.add('hidden');
+        list.classList.remove('hidden');
+      }
+    }
+
+    function setFilter(filter) {
+      currentFilter = filter;
+      document.getElementById('filterAll').classList.toggle('active', filter === 'all');
+      document.getElementById('filterPending').classList.toggle('active', filter === 'pending');
+      document.getElementById('filterDone').classList.toggle('active', filter === 'done');
+      renderTasks();
+    }
+
+    function renderTasks() {
+      const list = document.getElementById('taskList');
+      const empty = document.getElementById('emptyState');
+      const summary = document.getElementById('queueSummary');
+
+      const pendingCount = allTasks.filter(t => !t.is_done).length;
+      const doneCount = allTasks.filter(t => t.is_done).length;
+      summary.textContent = allTasks.length
+        ? `${pendingCount} pending · ${doneCount} done · ${allTasks.length} total`
+        : '';
+
+      const visible = allTasks.filter(t => {
+        if (currentFilter === 'pending') return !t.is_done;
+        if (currentFilter === 'done') return t.is_done;
+        return true;
+      });
+
+      list.innerHTML = '';
+      if (visible.length === 0) {
+        empty.classList.remove('hidden');
+        empty.textContent = allTasks.length === 0
+          ? 'no tasks in the queue yet'
+          : `no ${currentFilter} tasks`;
+        return;
+      }
+      empty.classList.add('hidden');
+
+      visible.forEach(t => {
+        const li = document.createElement('li');
+        li.className = 'task-item';
+        li.dataset.taskId = t.id;
+        li.dataset.title = t.title;
+        li.innerHTML = `
+        <button class="task-check ${t.is_done ? 'checked' : ''}" title="${t.is_done ? 'mark pending' : 'mark complete'}" onclick="toggleTask(${t.id}, ${t.is_done})">${t.is_done ? '✓' : ''}</button>
+        <span class="task-id">#${String(t.id).padStart(3, '0')}</span>
+        <span class="task-title ${t.is_done ? 'done' : ''}">${escapeHtml(t.title)}</span>
+        <span class="status-pill ${t.is_done ? 'status-done' : 'status-pending'}">${t.is_done ? 'done' : 'pending'}</span>
+        <span class="task-actions">
+          <button class="icon-btn" title="edit" onclick="startEdit(${t.id})">✎</button>
+          <button class="icon-btn" title="delete" onclick="deleteTask(${t.id})">✕</button>
+        </span>
+      `;
+        list.appendChild(li);
+      });
+    }
+
+    function startEdit(id) {
+      const li = document.querySelector(`.task-item[data-task-id="${id}"]`);
+      if (!li || li.classList.contains('editing')) return;
+      li.classList.add('editing');
+      const titleEl = li.querySelector('.task-title');
+      const currentTitle = li.dataset.title;
+
+      const input = document.createElement('input');
+      input.type = 'text';
+      input.className = 'task-edit-input';
+      input.value = currentTitle;
+      titleEl.after(input);
+      input.focus();
+      input.select();
+
+      const finish = (save) => {
+        if (save) {
+          const newTitle = input.value.trim();
+          if (newTitle && newTitle !== currentTitle) {
+            saveTaskTitle(id, newTitle);
+            input.remove();
+            return;
+          }
+        }
+        li.classList.remove('editing');
+        input.remove();
+      };
+
+      input.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') finish(true);
+        if (e.key === 'Escape') finish(false);
+      });
+      input.addEventListener('blur', () => finish(true));
+    }
+
+    async function saveTaskTitle(id, newTitle) {
+      try {
+        const res = await fetch(API + `/tasks/${id}`, {
+          method: 'PUT',
+          headers: { ...authHeaders(), 'Content-Type': 'application/json' },
+          body: JSON.stringify({ title: newTitle })
+        });
+        if (!res.ok) throw new Error('could not rename task');
+        await loadTasks(false);
+        toast('task renamed', 'success');
+      } catch (e) {
+        toast(e.message, 'error');
+        await loadTasks(false);
+      }
+    }
+
+    function removeTaskFromView(id, callback) {
+      const el = document.querySelector(`.task-item[data-task-id="${id}"]`);
+      if (el) {
+        el.classList.add('removing');
+        setTimeout(callback, 180);
+      } else {
+        callback();
+      }
+    }
+
+    function escapeHtml(str) {
+      const d = document.createElement('div');
+      d.textContent = str;
+      return d.innerHTML;
+    }
+
+    async function addTask() {
+      const input = document.getElementById('newTaskTitle');
+      const title = input.value.trim();
+      if (!title) return;
+      const btn = document.getElementById('addTaskBtn');
+      btn.disabled = true;
+      try {
+        const res = await fetch(API + '/tasks', {
+          method: 'POST',
+          headers: { ...authHeaders(), 'Content-Type': 'application/json' },
+          body: JSON.stringify({ title })
+        });
+        if (!res.ok) throw new Error('could not add task');
+        input.value = '';
+        input.focus();
+        await loadTasks(false);
+        toast('task added');
+      } catch (e) {
+        toast(e.message, 'error');
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    async function toggleTask(id, isCurrentlyDone) {
+      // Now uses PUT (general update) instead of the old one-way PATCH /complete,
+      // so this works in both directions: mark done, or mark pending again.
+      try {
+        const res = await fetch(API + `/tasks/${id}`, {
+          method: 'PUT',
+          headers: { ...authHeaders(), 'Content-Type': 'application/json' },
+          body: JSON.stringify({ is_done: !isCurrentlyDone })
+        });
+        if (!res.ok) throw new Error('could not update task');
+        await loadTasks(false);
+        toast(isCurrentlyDone ? 'marked pending' : 'marked complete', 'success');
+      } catch (e) {
+        toast(e.message, 'error');
+      }
+    }
+
+    async function deleteTask(id) {
+      removeTaskFromView(id, async () => {
+        try {
+          const res = await fetch(API + `/tasks/${id}`, { method: 'DELETE', headers: authHeaders() });
+          if (!res.ok) throw new Error('could not delete task');
+          await loadTasks(false);
+          toast('task deleted');
+        } catch (e) {
+          toast(e.message, 'error');
+        }
+      });
+    }
+
+    async function runDemo() {
+      const btn = document.getElementById('demoBtn');
+      const result = document.getElementById('demoResult');
+      btn.disabled = true;
+      btn.innerHTML = '<span class="spinner"></span> running 3 concurrent 2s operations…';
+      result.classList.remove('show');
+      const start = performance.now();
+      try {
+        const res = await fetch(API + '/demo/concurrent');
+        const data = await res.json();
+        const elapsed = ((performance.now() - start) / 1000).toFixed(2);
+        result.textContent = `completed in ${elapsed}s\n\n` + JSON.stringify(data, null, 2);
+        result.classList.add('show');
+      } catch (e) {
+        result.textContent = 'demo request failed: ' + e.message;
+        result.classList.add('show');
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Run concurrent demo';
+      }
+    }
+  </script>
+</body>
+
+</html>
